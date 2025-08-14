@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>r/place Ultimate – Single‑File</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#151821; --panel-2:#0c0e13; --accent:#7c5cff; --accent-2:#5ad6ff;
+    --text:#e9ecf1; --muted:#9aa3b2; --danger:#ff3b6b; --ok:#27d980; --grid:#ffffff33;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:linear-gradient(180deg,#0b0d12, #11131a 60%, #0b0d12);
+    font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Inter, Arial;
+    color:var(--text); display:flex; flex-direction:column; gap:0; overflow:hidden;
+  }
+  /* Top bar */
+  .topbar{
+    display:flex; align-items:center; gap:.5rem; padding:.5rem .75rem; background:linear-gradient(90deg,var(--panel),#141728);
+    border-bottom:1px solid #ffffff0f; box-shadow: 0 10px 30px #00000040;
+  }
+  .brand{display:flex; align-items:center; gap:.6rem; font-weight:800; letter-spacing:.4px}
+  .brand .logo{width:26px; height:26px; display:inline-grid; place-items:center; background: conic-gradient(from 180deg, var(--accent), var(--accent-2)); border-radius:8px; box-shadow:0 6px 18px #0005}
+  .sep{height:28px; width:1px; background:#ffffff1a; margin:0 .25rem}
+  .btn{appearance:none; border:1px solid #ffffff22; background:#ffffff0a; color:var(--text); padding:.45rem .65rem; border-radius:12px; font-weight:600; cursor:pointer;
+       transition:.2s transform, .2s background; display:inline-flex; align-items:center; gap:.45rem; backdrop-filter:saturate(130%) blur(8px)}
+  .btn:hover{background:#ffffff18}
+  .btn:active{transform:translateY(1px)}
+  .btn.toggled{background: #2a2f40; border-color:#ffffff33}
+  .btn.danger{border-color:#ff3b6b55; background:#ff3b6b1a}
+  .btn.ok{border-color:#27d98055; background:#27d9801a}
+  .btn small{opacity:.8}
+  .toolbar{display:flex; align-items:center; gap:.4rem; flex-wrap:wrap}
+  .grow{flex:1}
+  .right{display:flex; align-items:center; gap:.4rem}
+  .kbd{font:600 12px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding:.18rem .35rem; border-radius:8px; background:#ffffff14; border:1px solid #ffffff1f}
+  input[type="color"]{inline-size:36px; block-size:28px; border:none; border-radius:8px; background:#0000}
+  .slider{accent-color:var(--accent)}
+
+  /* Main layout */
+  .main{flex:1; display:grid; grid-template-columns: 260px 1fr 220px; gap:.75rem; padding:.75rem}
+  .panel{background:linear-gradient(180deg,var(--panel),var(--panel-2)); border:1px solid #ffffff10; border-radius:16px; box-shadow:0 10px 30px #0006; overflow:hidden}
+  .panel h3{margin:.8rem .9rem; font-size:14px; text-transform:uppercase; letter-spacing:.12em; color:var(--muted)}
+  .panel .inner{padding:.75rem}
+
+  /* Sidebar left: tools */
+  .tools{display:grid; gap:.5rem}
+  .toolrow{display:flex; flex-wrap:wrap; gap:.4rem}
+  .swatch{width:22px; height:22px; border-radius:6px; border:1px solid #0008; cursor:pointer}
+  .swatch.selected{outline:2px solid var(--accent)}
+  .palette{display:flex; flex-wrap:wrap; gap:.35rem}
+  .hint{color:var(--muted); font-size:12px}
+  .inline{display:flex; align-items:center; gap:.5rem}
+
+  /* Center canvas viewport */
+  .viewport{position:relative; background:#0b0d12; border-radius:16px; overflow:hidden; border:1px solid #ffffff10}
+  canvas{image-rendering: pixelated;}
+  #view{position:absolute; inset:0; width:100%; height:100%; background:#0b0d12; cursor: crosshair}
+  #gridCanvas{position:absolute; inset:0; pointer-events:none}
+  .watermark{position:absolute; top:.5rem; left:.6rem; opacity:.45; font-size:12px}
+
+  /* Right sidebar: minimap & info */
+  .miniwrap{position:relative}
+  #minimap{width:100%; aspect-ratio:1/1; background:#111; border-radius:12px; border:1px solid #ffffff18}
+  .mini-rect{position:absolute; border:2px solid var(--accent); border-radius:6px; pointer-events:none}
+  .stat{display:flex; justify-content:space-between; font-size:13px; color:var(--muted)}
+
+  /* Bottom statusbar */
+  .status{
+    display:flex; align-items:center; gap:.8rem; padding:.4rem .75rem; background:#0e121a; border-top:1px solid #ffffff10; font-size:13px; color:var(--muted)
+  }
+
+  /* Responsive */
+  @media (max-width: 1100px){
+    .main{grid-template-columns: 1fr; grid-template-rows:auto 1fr auto;}
+    .panel.left, .panel.right{order:2}
+    .viewport{order:1; height:60vh}
+  }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand"><span class="logo">🧩</span> r/place <span style="opacity:.8">Ultimate</span></div>
+    <div class="sep"></div>
+    <div class="toolbar">
+      <button class="btn" id="tool-pencil" title="Pincel (P)">✏️ Pincel <small class="kbd">P</small></button>
+      <button class="btn" id="tool-fill" title="Bote de pintura (B)">🪣 Relleno <small class="kbd">B</small></button>
+      <button class="btn" id="tool-line" title="Línea (L)">〰️ Línea <small class="kbd">L</small></button>
+      <button class="btn" id="toggle-grid" title="Cuadrícula (G)"># Cuadrícula <small class="kbd">G</small></button>
+      <div class="sep"></div>
+      <button class="btn" id="undoBtn" title="Deshacer (Ctrl+Z)">↶ Deshacer</button>
+      <button class="btn" id="redoBtn" title="Rehacer (Ctrl+Y)">↷ Rehacer</button>
+      <div class="sep"></div>
+      <button class="btn" id="exportPNG">🖼️ Export PNG</button>
+      <button class="btn" id="exportJSON">🗂️ Export JSON</button>
+      <label class="btn" for="importJSON">📥 Import JSON <input id="importJSON" type="file" accept="application/json" hidden></label>
+      <div class="sep"></div>
+      <label class="btn" for="importIMG" title="Importar imagen para 'pixelar' al lienzo">🖍️ Import IMG <input id="importIMG" type="file" accept="image/*" hidden></label>
+      <div class="sep"></div>
+      <div class="inline">Zoom: <span id="zoomPct" class="kbd">100%</span></div>
+      <div class="inline">Cooldown: <span id="coolTxt" class="kbd">0s</span></div>
+    </div>
+    <div class="grow"></div>
+    <div class="right">
+      <input type="color" id="colorPicker" title="Color personalizado" />
+      <button class="btn" id="clearBtn" title="Limpiar lienzo" class="danger">🧹 Limpiar</button>
+      <button class="btn ok" id="saveBtn" title="Guardar en este dispositivo">💾 Guardar</button>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="panel left">
+      <h3>Herramientas & Paleta</h3>
+      <div class="inner tools">
+        <div class="toolrow">
+          <div class="inline"><b>Pixel size</b> <span id="pxInfo" class="kbd">1×1</span></div>
+          <div class="inline">Grid Opacidad <input id="gridOpacity" class="slider" type="range" min="0" max="1" step="0.05" value="0.35"></div>
+          <div class="inline">Grid Paso <input id="gridStep" class="slider" type="range" min="1" max="10" step="1" value="1"><span class="kbd" id="gridStepLbl">1</span></div>
+        </div>
+        <div class="toolrow">
+          <div class="inline">Snap: <button class="btn" id="snapBtn" title="Forzar al grid">ON</button></div>
+          <div class="inline">Arrastrar: <span class="kbd">Space</span> o rueda
+          </div>
+          <div class="inline">Cuentagotas: <span class="kbd">Alt</span> / <span class="kbd">Clic derecho</span></div>
+        </div>
+        <div>
+          <div class="hint">Paleta (1–9 para seleccionar rápido)</div>
+          <div id="palette" class="palette"></div>
+          <div class="hint" style="margin-top:.35rem">Personalizada</div>
+          <div id="customPalette" class="palette"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="viewport panel">
+      <div class="watermark">Pincel: <span id="toolName">Pincel</span> • Color <span id="curColor" class="kbd">#000000</span> • Pos <span id="posTxt" class="kbd">—</span></div>
+      <canvas id="view"></canvas>
+      <canvas id="gridCanvas"></canvas>
+    </div>
+
+    <div class="panel right">
+      <h3>Minimapa & Datos</h3>
+      <div class="inner miniwrap">
+        <canvas id="minimap"></canvas>
+        <div id="miniRect" class="mini-rect"></div>
+      </div>
+      <div class="inner" style="display:grid; gap:.35rem">
+        <div class="stat"><span>Tamaño lienzo</span><b id="sizeTxt"></b></div>
+        <div class="stat"><span>Pixeles pintados</span><b id="countTxt">0</b></div>
+        <div class="stat"><span>Protecciones</span><b id="lockTxt">0</b></div>
+        <div class="stat"><span>Versión</span><b>1.0 Ultimate</b></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="status">
+    <div>Consejos: mantén <span class="kbd">Alt</span> para cuentagotas • <span class="kbd">G</span> para cuadrícula • <span class="kbd">Ctrl+Wheel</span> zoom • <span class="kbd">Space</span> para mano</div>
+    <div class="grow"></div>
+    <div>Coord: <span id="statusXY">—</span> • Zoom: <span id="statusZoom">1.00×</span></div>
+  </div>
+
+<script>
+(() => {
+  // ===================== CONFIG =====================
+  const CONFIG = {
+    WIDTH: 512,            // ancho del lienzo en pixeles
+    HEIGHT: 512,           // alto del lienzo
+    DEFAULT_COLOR: '#000000',
+    BACKGROUND: '#FFFFFF',
+    MIN_ZOOM: 0.5,
+    MAX_ZOOM: 60,
+    START_ZOOM: 12,
+    COOLDOWN_MS: 350,      // tiempo entre píxeles (cliente)
+    GRID_COLOR: '#ffffff',
+    LOCKED_ZONES: [        // zonas protegidas (x,y,w,h)
+      // {x: 240, y: 240, w: 32, h: 32, label: 'LOGO'}
+    ],
+    PALETTE: [
+      '#000000','#FFFFFF','#FF4500','#FFA800','#FFD635','#00A368','#3690EA','#7EED56',
+      '#2450A4','#3690EA','#51E9F4','#493AC1','#811E9F','#B44AC0','#FF99AA','#9C6926'
+    ]
+  };
+
+  // ===================== STATE =====================
+  const view = document.getElementById('view');
+  const vctx = view.getContext('2d');
+  const gridCanvas = document.getElementById('gridCanvas');
+  const gctx = gridCanvas.getContext('2d');
+  const minimap = document.getElementById('minimap');
+  const mctx = minimap.getContext('2d');
+
+  const zoomPct = document.getElementById('zoomPct');
+  const statusZoom = document.getElementById('statusZoom');
+  const statusXY = document.getElementById('statusXY');
+  const posTxt = document.getElementById('posTxt');
+  const curColor = document.getElementById('curColor');
+  const sizeTxt = document.getElementById('sizeTxt');
+  const countTxt = document.getElementById('countTxt');
+  const lockTxt = document.getElementById('lockTxt');
+  const coolTxt = document.getElementById('coolTxt');
+  const gridOpacityEl = document.getElementById('gridOpacity');
+  const gridStepEl = document.getElementById('gridStep');
+  const gridStepLbl = document.getElementById('gridStepLbl');
+
+  const paletteDiv = document.getElementById('palette');
+  const customPaletteDiv = document.getElementById('customPalette');
+
+  const toolName = document.getElementById('toolName');
+  const snapBtn = document.getElementById('snapBtn');
+
+  const exportPNG = document.getElementById('exportPNG');
+  const exportJSON = document.getElementById('exportJSON');
+  const importJSON = document.getElementById('importJSON');
+  const importIMG = document.getElementById('importIMG');
+  const saveBtn = document.getElementById('saveBtn');
+  const clearBtn = document.getElementById('clearBtn');
+
+  const toolButtons = {
+    pencil: document.getElementById('tool-pencil'),
+    fill: document.getElementById('tool-fill'),
+    line: document.getElementById('tool-line'),
+    grid: document.getElementById('toggle-grid')
+  };
+
+  let showGrid = true; gridOpacityEl.value = 0.35;
+  let gridStep = 1; gridStepLbl.textContent = gridStep;
+  let snapToGrid = true;
+
+  let zoom = CONFIG.START_ZOOM; // pixels -> CSS px per pixel
+  let panX = 0, panY = 0;       // en pixeles (canvas space)
+  let isPanning = false; let panStart = {x:0, y:0}; let panOrig = {x:0, y:0};
+
+  let tool = 'pencil';
+  let drawing = false; let startLine = null; // para herramienta línea
+  let selectedColor = CONFIG.DEFAULT_COLOR;
+  let lastPaintTime = 0;
+
+  // Pixel data: Uint32 (RGBA)
+  const base = document.createElement('canvas');
+  base.width = CONFIG.WIDTH; base.height = CONFIG.HEIGHT;
+  const bctx = base.getContext('2d');
+  const imageData = bctx.createImageData(CONFIG.WIDTH, CONFIG.HEIGHT);
+  const data = imageData.data; // Uint8ClampedArray
+
+  // Undo/redo
+  const undoStack = []; const redoStack = [];
+  function pushUndo(px, py, oldColor, newColor){
+    undoStack.push({px, py, oldColor, newColor});
+    if(undoStack.length>2000) undoStack.shift();
+    redoStack.length = 0;
+  }
+
+  function hexToRGBA(hex){
+    hex = hex.replace('#','');
+    const bigint = parseInt(hex, 16);
+    if(hex.length===3){
+      const r=(bigint>>8)&0xF, g=(bigint>>4)&0xF, b=bigint&0xF;
+      return [r|r<<4, g|g<<4, b|b<<4, 255];
+    }
+    const r=(bigint>>16)&255, g=(bigint>>8)&255, b=bigint&255; return [r,g,b,255];
+  }
+  function rgbaToHex(r,g,b){
+    return '#' + [r,g,b].map(x=>x.toString(16).padStart(2,'0')).join('');
+  }
+
+  function setPixel(x,y, hex){
+    if(x<0||y<0||x>=CONFIG.WIDTH||y>=CONFIG.HEIGHT) return false;
+    const i=(y*CONFIG.WIDTH + x)*4;
+    const old=[data[i],data[i+1],data[i+2],data[i+3]];
+    const [r,g,b,a]=hexToRGBA(hex);
+    if(old[0]===r && old[1]===g && old[2]===b && old[3]===a) return false;
+    data[i]=r; data[i+1]=g; data[i+2]=b; data[i+3]=a;
+    pushUndo(x,y, rgbaToHex(old[0],old[1],old[2]), hex);
+    return true;
+  }
+  function getPixel(x,y){
+    if(x<0||y<0||x>=CONFIG.WIDTH||y>=CONFIG.HEIGHT) return CONFIG.BACKGROUND;
+    const i=(y*CONFIG.WIDTH + x)*4; return rgbaToHex(data[i],data[i+1],data[i+2]);
+  }
+
+  function fillBackground(){
+    const [r,g,b,a]=hexToRGBA(CONFIG.BACKGROUND);
+    for(let y=0;y<CONFIG.HEIGHT;y++){
+      for(let x=0;x<CONFIG.WIDTH;x++){
+        const i=(y*CONFIG.WIDTH + x)*4; data[i]=r; data[i+1]=g; data[i+2]=b; data[i+3]=a;
+      }
+    }
+  }
+
+  // Persistence (RLE)
+  function encodeRLE(){
+    // runs of hex colors; returns JSON {w,h,background, runs:[[hex,count],...]}
+    const runs=[]; let last=getPixel(0,0); let count=0;
+    for(let y=0;y<CONFIG.HEIGHT;y++){
+      for(let x=0;x<CONFIG.WIDTH;x++){
+        const c=getPixel(x,y);
+        if(c===last){count++;}
+        else {runs.push([last,count]); last=c; count=1;}
+      }
+    }
+    runs.push([last,count]);
+    return JSON.stringify({w:CONFIG.WIDTH,h:CONFIG.HEIGHT,background:CONFIG.BACKGROUND,runs});
+  }
+  function decodeRLE(json){
+    const obj=JSON.parse(json); if(obj.w!==CONFIG.WIDTH||obj.h!==CONFIG.HEIGHT){alert('Dimensiones no coinciden'); return;}
+    const [br,bg,bb,ba]=hexToRGBA(obj.background||CONFIG.BACKGROUND);
+    let idx=0; let i=0;
+    for(const [hex,count] of obj.runs){
+      const [r,g,b,a]=hexToRGBA(hex);
+      for(let k=0;k<count;k++){
+        data[i++]=r; data[i++]=g; data[i++]=b; data[i++]=255;
+      }
+    }
+  }
+
+  function saveLocal(){
+    try{ localStorage.setItem('rplace-ultimate', encodeRLE()); }catch(e){ console.warn(e); }
+  }
+  function loadLocal(){
+    const j=localStorage.getItem('rplace-ultimate'); if(!j){fillBackground(); return;}
+    try{ decodeRLE(j); }catch{ fillBackground(); }
+  }
+
+  // Draw base to screen
+  function refreshBase(){ bctx.putImageData(imageData,0,0); }
+  function redraw(){
+    const rect = view.getBoundingClientRect();
+    const w = rect.width, h = rect.height;
+    vctx.imageSmoothingEnabled = false;
+    vctx.clearRect(0,0,view.width,view.height);
+    vctx.save();
+    vctx.scale(zoom, zoom); // scale before translate because we work in pixel space
+    vctx.translate(panX, panY);
+    vctx.drawImage(base,0,0);
+    vctx.restore();
+
+    // grid
+    gctx.clearRect(0,0,gridCanvas.width, gridCanvas.height);
+    if(showGrid){ drawGrid(); }
+
+    // minimap
+    drawMinimap();
+
+    zoomPct.textContent = Math.round(zoom*100) + '%';
+    statusZoom.textContent = zoom.toFixed(2) + '×';
+  }
+
+  function drawGrid(){
+    const step = Math.max(1, gridStep|0);
+    const op = parseFloat(gridOpacityEl.value||0.35);
+    gctx.save();
+    gctx.globalAlpha = op;
+    gctx.imageSmoothingEnabled = false;
+    gctx.strokeStyle = CONFIG.GRID_COLOR;
+    gctx.lineWidth = 1;
+
+    const rect = gridCanvas.getBoundingClientRect();
+    const w = rect.width, h = rect.height;
+
+    // transform screen -> pixel space
+    const toPixel = (sx,sy)=>{
+      const x = (sx / zoom) - panX;
+      const y = (sy / zoom) - panY;
+      return [Math.floor(x), Math.floor(y)];
+    };
+    const [px0,py0] = toPixel(0,0);
+    const [px1,py1] = toPixel(w,h);
+
+    const startX = Math.max(0, Math.floor(px0/step)*step);
+    const startY = Math.max(0, Math.floor(py0/step)*step);
+    const endX = Math.min(CONFIG.WIDTH, Math.ceil(px1/step)*step);
+    const endY = Math.min(CONFIG.HEIGHT, Math.ceil(py1/step)*step);
+
+    gctx.beginPath();
+    for(let x=startX; x<=endX; x+=step){
+      const sx = (x + panX) * zoom + .5; // align to pixel
+      gctx.moveTo(sx, 0); gctx.lineTo(sx, h);
+    }
+    for(let y=startY; y<=endY; y+=step){
+      const sy = (y + panY) * zoom + .5;
+      gctx.moveTo(0, sy); gctx.lineTo(w, sy);
+    }
+    gctx.stroke();
+    gctx.restore();
+  }
+
+  function drawMinimap(){
+    const s = minimap.width; // square
+    mctx.imageSmoothingEnabled = false;
+    mctx.clearRect(0,0,s,s);
+    mctx.drawImage(base,0,0,CONFIG.WIDTH,CONFIG.HEIGHT,0,0,s,s);
+
+    // viewport rect
+    const rect = view.getBoundingClientRect();
+    const vx0 = -panX; const vy0 = -panY;
+    const vw = rect.width/zoom; const vh = rect.height/zoom;
+    const scale = s / CONFIG.WIDTH;
+    const mx = Math.max(0, vx0*scale);
+    const my = Math.max(0, vy0*scale);
+    const mw = Math.min(s, vw*scale);
+    const mh = Math.min(s, vh*scale);
+
+    const miniRect = document.getElementById('miniRect');
+    miniRect.style.left = (mx + minimap.getBoundingClientRect().left - minimap.parentElement.getBoundingClientRect().left) + 'px';
+    miniRect.style.top = (my + minimap.getBoundingClientRect().top - minimap.parentElement.getBoundingClientRect().top) + 'px';
+    miniRect.style.width = mw + 'px';
+    miniRect.style.height = mh + 'px';
+  }
+
+  function resizeCanvases(){
+    const r = view.getBoundingClientRect();
+    view.width = r.width; view.height = r.height;
+    gridCanvas.width = r.width; gridCanvas.height = r.height;
+    minimap.width = minimap.clientWidth * devicePixelRatio; // crisp
+    minimap.height = minimap.clientWidth * devicePixelRatio;
+    redraw();
+  }
+
+  // ================ INPUT helpers =================
+  function screenToPixel(sx, sy){
+    const rect = view.getBoundingClientRect();
+    const x = (sx - rect.left) / zoom - panX;
+    const y = (sy - rect.top) / zoom - panY;
+    return {x: Math.floor(x), y: Math.floor(y)};
+  }
+
+  function canPaintAt(x,y){
+    for(const z of CONFIG.LOCKED_ZONES){
+      if(x>=z.x && y>=z.y && x<z.x+z.w && y<z.y+z.h) return false;
+    }
+    return (Date.now() - lastPaintTime) >= CONFIG.COOLDOWN_MS;
+  }
+
+  function paint(x,y,color){
+    if(x<0||y<0||x>=CONFIG.WIDTH||y>=CONFIG.HEIGHT) return false;
+    if(!canPaintAt(x,y)) return false;
+    const changed = setPixel(x,y,color);
+    if(changed){
+      lastPaintTime = Date.now();
+      refreshBase(); redraw();
+      countTxt.textContent = (parseInt(countTxt.textContent)||0) + 1;
+      coolTxt.textContent = '0s';
+      saveThrottled();
+    }
+    return changed;
+  }
+
+  // Fill (BFS)
+  function bucketFill(x0,y0,newHex){
+    const target = getPixel(x0,y0);
+    if(target===newHex) return;
+    const q=[[x0,y0]]; const seen = new Uint8Array(CONFIG.WIDTH*CONFIG.HEIGHT);
+    const setSeen=(x,y)=>{ seen[y*CONFIG.WIDTH+x]=1; };
+    const getSeen=(x,y)=> seen[y*CONFIG.WIDTH+x];
+    while(q.length){
+      const [x,y]=q.shift();
+      if(x<0||y<0||x>=CONFIG.WIDTH||y>=CONFIG.HEIGHT) continue;
+      if(getSeen(x,y)) continue; setSeen(x,y);
+      if(getPixel(x,y)!==target) continue;
+      setPixel(x,y,newHex);
+      q.push([x+1,y]); q.push([x-1,y]); q.push([x,y+1]); q.push([x,y-1]);
+    }
+    refreshBase(); redraw(); saveThrottled();
+  }
+
+  // Line (Bresenham)
+  function drawLine(x0,y0,x1,y1,color){
+    const dx=Math.abs(x1-x0), dy=Math.abs(y1-y0);
+    const sx = x0 < x1 ? 1 : -1;
+    const sy = y0 < y1 ? 1 : -1;
+    let err = dx - dy;
+    let x=x0, y=y0;
+    while(true){ setPixel(x,y,color); if(x===x1 && y===y1) break; const e2=2*err; if(e2>-dy){err-=dy; x+=sx;} if(e2<dx){err+=dx; y+=sy;} }
+    refreshBase(); redraw(); saveThrottled();
+  }
+
+  // ================ UI wiring =====================
+  function setTool(t){ tool=t; toolName.textContent = t==='pencil'?'Pincel': t==='fill'?'Relleno':'Línea'; Object.values(toolButtons).forEach(b=>b.classList.remove('toggled')); toolButtons[t].classList.add('toggled'); }
+  toolButtons.pencil.onclick=()=>setTool('pencil');
+  toolButtons.fill.onclick=()=>setTool('fill');
+  toolButtons.line.onclick=()=>setTool('line');
+
+  toolButtons.grid.onclick=()=>{ showGrid=!showGrid; toolButtons.grid.classList.toggle('toggled', showGrid); redraw(); };
+  gridOpacityEl.oninput=()=>redraw();
+  gridStepEl.oninput=()=>{ gridStep=parseInt(gridStepEl.value,10)||1; gridStepLbl.textContent=gridStep; redraw(); };
+  snapBtn.onclick=()=>{ snapToGrid=!snapToGrid; snapBtn.textContent = snapToGrid?'ON':'OFF'; };
+
+  // Palette
+  function mkSwatch(hex, target){
+    const el=document.createElement('div'); el.className='swatch'; el.style.background=hex; el.title=hex;
+    el.onclick=()=>{ selectedColor=hex; curColor.textContent=hex; [...target.children].forEach(c=>c.classList.remove('selected')); el.classList.add('selected'); };
+    target.appendChild(el); return el;
+  }
+  CONFIG.PALETTE.forEach((c,i)=>{ const el = mkSwatch(c, paletteDiv); if(i===0) el.click(); });
+
+  const colorPicker=document.getElementById('colorPicker');
+  colorPicker.addEventListener('input', e=>{
+    const c = e.target.value; selectedColor = c; curColor.textContent = c;
+    mkSwatch(c, customPaletteDiv).click();
+  });
+
+  // Undo/redo
+  document.getElementById('undoBtn').onclick=()=>{
+    const op = undoStack.pop(); if(!op) return; const {px,py,oldColor} = op; const i=(py*CONFIG.WIDTH+px)*4; const [r,g,b,a]=hexToRGBA(oldColor); data[i]=r;data[i+1]=g;data[i+2]=b;data[i+3]=a; redoStack.push(op); refreshBase(); redraw(); saveThrottled(); };
+  document.getElementById('redoBtn').onclick=()=>{
+    const op = redoStack.pop(); if(!op) return; const {px,py,newColor}=op; const i=(py*CONFIG.WIDTH+px)*4; const [r,g,b,a]=hexToRGBA(newColor); data[i]=r;data[i+1]=g;data[i+2]=b;data[i+3]=a; undoStack.push(op); refreshBase(); redraw(); saveThrottled(); };
+
+  // Export/Import
+  exportPNG.onclick=()=>{
+    const out = document.createElement('canvas'); out.width=CONFIG.WIDTH; out.height=CONFIG.HEIGHT; out.getContext('2d').putImageData(imageData,0,0);
+    const url = out.toDataURL('image/png'); const a=document.createElement('a'); a.href=url; a.download='rplace.png'; a.click(); };
+
+  exportJSON.onclick=()=>{ const blob = new Blob([encodeRLE()], {type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='rplace.json'; a.click(); };
+
+  importJSON.onchange=(e)=>{
+    const f=e.target.files?.[0]; if(!f) return; const rd=new FileReader(); rd.onload=()=>{ try{ decodeRLE(rd.result); refreshBase(); redraw(); saveThrottled(); }catch(err){ alert('Archivo inválido'); } }; rd.readAsText(f);
+  };
+
+  importIMG.onchange=(e)=>{
+    const f=e.target.files?.[0]; if(!f) return; const img=new Image(); img.onload=()=>{
+      // Draw image scaled to canvas size and quantize to nearest palette color
+      const tmp=document.createElement('canvas'); tmp.width=CONFIG.WIDTH; tmp.height=CONFIG.HEIGHT; const tctx=tmp.getContext('2d',{willReadFrequently:true});
+      // fit contain
+      const ratio=Math.min(CONFIG.WIDTH/img.width, CONFIG.HEIGHT/img.height);
+      const iw=img.width*ratio, ih=img.height*ratio; const ix=(CONFIG.WIDTH-iw)/2, iy=(CONFIG.HEIGHT-ih)/2;
+      tctx.drawImage(img, ix, iy, iw, ih);
+      const id=tctx.getImageData(0,0,CONFIG.WIDTH,CONFIG.HEIGHT).data;
+      const pal=CONFIG.PALETTE.concat([...customPaletteDiv.children].map(el=>rgbFromCss(el.style.background)));
+      for(let y=0;y<CONFIG.HEIGHT;y++){
+        for(let x=0;x<CONFIG.WIDTH;x++){
+          const i=(y*CONFIG.WIDTH+x)*4; const r=id[i], g=id[i+1], b=id[i+2];
+          const hex=nearestColor(r,g,b,pal);
+          const [rr,gg,bb,aa]=hexToRGBA(hex); data[i]=rr; data[i+1]=gg; data[i+2]=bb; data[i+3]=255;
+        }
+      }
+      refreshBase(); redraw(); saveThrottled();
+    }; img.src=URL.createObjectURL(f);
+  };
+
+  function rgbFromCss(css){
+    const ctx=document.createElement('canvas').getContext('2d'); ctx.fillStyle=css; const c=ctx.fillStyle; // normalized
+    if(/^#/.test(c)) return c; return '#000000';
+  }
+  function nearestColor(r,g,b,pal){
+    let best='#000', bd=1e9; for(const hex of pal){ const [rr,gg,bb]=hexToRGBA(hex); const d=(rr-r)*(rr-r)+(gg-g)*(gg-g)+(bb-b)*(bb-b); if(d<bd){bd=d; best=hex;} } return best;
+  }
+
+  // Save / Clear
+  const saveThrottled = throttle(saveLocal, 500);
+  saveBtn.onclick=()=>{ saveLocal(); const t=saveBtn; const txt=t.textContent; t.textContent='💾 Guardado'; setTimeout(()=>t.textContent=txt, 900); };
+  clearBtn.onclick=()=>{ if(confirm('¿Limpiar todo el lienzo?')){ fillBackground(); refreshBase(); redraw(); saveThrottled(); } };
+
+  // Viewport events
+  function pointerPos(e){ return {x: e.clientX, y: e.clientY}; }
+  function onPointerDown(e){
+    const isRight = (e.button===2);
+    const isHand = e.spaceKey || handMode;
+    if(isRight || e.altKey){ // eyedropper
+      const {x,y}=screenToPixel(e.clientX, e.clientY);
+      const c=getPixel(x,y); selectedColor=c; curColor.textContent=c; mkSwatch(c, customPaletteDiv).click(); return;
+    }
+    if(isHand){ isPanning=true; panStart=pointerPos(e); panOrig={x:panX, y:panY}; return; }
+
+    drawing=true; const p = screenToPixel(e.clientX, e.clientY); if(snapToGrid){ p.x = Math.floor(p.x / gridStep) * gridStep; p.y = Math.floor(p.y / gridStep) * gridStep; }
+    if(tool==='pencil'){ paint(p.x, p.y, selectedColor); }
+    else if(tool==='fill'){ bucketFill(p.x, p.y, selectedColor); }
+    else if(tool==='line'){ startLine = p; }
+  }
+  function onPointerMove(e){
+    const p = screenToPixel(e.clientX, e.clientY);
+    if(snapToGrid){ p.x = Math.floor(p.x / gridStep) * gridStep; p.y = Math.floor(p.y / gridStep) * gridStep; }
+    statusXY.textContent = posTxt.textContent = `${p.x},${p.y}`;
+
+    if(isPanning){ const cur = pointerPos(e); const dx=(cur.x-panStart.x)/zoom; const dy=(cur.y-panStart.y)/zoom; panX = panOrig.x + dx; panY = panOrig.y + dy; redraw(); return; }
+
+    if(drawing && tool==='pencil'){
+      paint(p.x, p.y, selectedColor);
+    }
+  }
+  function onPointerUp(e){
+    if(isPanning){ isPanning=false; return; }
+    if(tool==='line' && startLine){ const p = screenToPixel(e.clientX, e.clientY); if(snapToGrid){ p.x=Math.floor(p.x/gridStep)*gridStep; p.y=Math.floor(p.y/gridStep)*gridStep; } drawLine(startLine.x, startLine.y, p.x, p.y, selectedColor); startLine=null; }
+    drawing=false;
+  }
+
+  let handMode=false;
+  window.addEventListener('keydown', (e)=>{
+    if(e.code==='Space'){ handMode=true; }
+    if(e.key==='g' || e.key==='G'){ showGrid=!showGrid; toolButtons.grid.classList.toggle('toggled', showGrid); redraw(); }
+    if(e.key==='p' || e.key==='P'){ setTool('pencil'); }
+    if(e.key==='b' || e.key==='B'){ setTool('fill'); }
+    if(e.key==='l' || e.key==='L'){ setTool('line'); }
+    if((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='z'){ e.preventDefault(); document.getElementById('undoBtn').click(); }
+    if((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='y'){ e.preventDefault(); document.getElementById('redoBtn').click(); }
+    if(e.key==='+'){ zoomAt(view.width/2, view.height/2, 1.1); }
+    if(e.key==='-'){ zoomAt(view.width/2, view.height/2, 1/1.1); }
+    if(/^[1-9]$/.test(e.key)){ const idx=parseInt(e.key,10)-1; const sw=paletteDiv.children[idx]; if(sw) sw.click(); }
+  });
+  window.addEventListener('keyup', (e)=>{ if(e.code==='Space'){ handMode=false; } });
+
+  view.addEventListener('contextmenu', e=>e.preventDefault());
+  view.addEventListener('mousedown', onPointerDown);
+  window.addEventListener('mousemove', onPointerMove);
+  window.addEventListener('mouseup', onPointerUp);
+
+  function zoomAt(cx, cy, factor){
+    const before = screenToPixel(cx,cy);
+    zoom = Math.min(CONFIG.MAX_ZOOM, Math.max(CONFIG.MIN_ZOOM, zoom*factor));
+    const after = screenToPixel(cx,cy);
+    panX += (before.x - after.x);
+    panY += (before.y - after.y);
+    redraw();
+  }
+
+  view.addEventListener('wheel', (e)=>{
+    if(e.ctrlKey){ e.preventDefault(); const factor = (e.deltaY<0)? 1.1 : 1/1.1; zoomAt(e.clientX, e.clientY, factor); }
+    else { // horizontal/vertical pan with wheel
+      panX -= e.deltaX / zoom; panY -= e.deltaY / zoom; redraw();
+    }
+  }, {passive:false});
+
+  // Minimap click to move
+  minimap.addEventListener('click', (e)=>{
+    const rect=minimap.getBoundingClientRect(); const x=(e.clientX-rect.left)/rect.width; const y=(e.clientY-rect.top)/rect.height;
+    const vw = view.width/zoom, vh=view.height/zoom;
+    panX = -(x*CONFIG.WIDTH - vw/2); panY = -(y*CONFIG.HEIGHT - vh/2); redraw();
+  });
+
+  // Cooldown ticker visual
+  setInterval(()=>{ const t = Math.max(0, CONFIG.COOLDOWN_MS - (Date.now()-lastPaintTime)); coolTxt.textContent = (t/1000).toFixed(1)+'s'; }, 100);
+
+  // Locks count
+  lockTxt.textContent = CONFIG.LOCKED_ZONES.length.toString();
+
+  // Init
+  function init(){
+    sizeTxt.textContent = `${CONFIG.WIDTH}×${CONFIG.HEIGHT}`;
+    loadLocal(); refreshBase();
+    // center
+    const rect = document.querySelector('.viewport').getBoundingClientRect();
+    view.width = rect.width; view.height = rect.height; gridCanvas.width = rect.width; gridCanvas.height = rect.height;
+    // start centered
+    panX = -(CONFIG.WIDTH/2 - view.width/(2*zoom));
+    panY = -(CONFIG.HEIGHT/2 - view.height/(2*zoom));
+    setTool('pencil');
+    window.addEventListener('resize', resizeCanvases);
+    resizeCanvases();
+  }
+
+  // Utils
+  function throttle(fn, ms){ let last=0, tid=0; return function(){ const now=Date.now(); if(now-last>ms){ last=now; fn(); } else { clearTimeout(tid); tid=setTimeout(()=>{ last=Date.now(); fn(); }, ms-(now-last)); } } }
+
+  // Kickoff
+  init();
+})();
+</script>
+</body>
+</html>
